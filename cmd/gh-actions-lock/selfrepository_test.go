@@ -236,7 +236,9 @@ func TestSelfRepositoryActionSHAPinKeepsRenamedName(t *testing.T) {
 		reg.RegisterReusable(httpmock.REST("GET", `repos/`+nwo+`/tags`), httpmock.JSONResponse(httpmock.TagListResponse("v2.2.2", parityTestSHA)))
 		reg.RegisterReusable(httpmock.REST("GET", `repos/`+nwo+`/releases`), httpmock.JSONResponse([]map[string]any{}))
 		reg.RegisterReusable(httpmock.REST("GET", `repos/`+nwo+`/branches`), httpmock.JSONResponse(httpmock.BranchListResponse("main", parityTestSHA)))
+		reg.RegisterReusable(httpmock.REST("GET", `^/repos/`+nwo+`/git/ref/heads/v2\.2\.2$`), httpmock.StatusResponse(http.StatusNotFound))
 	}
+	reg.RegisterReusable(httpmock.REST("GET", `^/repos/`+oldName+`/git/ref/tags/v2\.2\.2$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v2.2.2", parityTestSHA)))
 	httpmock.NoTagsNamed(reg, "typesafegithub", "github-actions-typing")
 	isolateRunLogs(t)
 	path := writeTempWorkflow(t, "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: $/.github/actions/typing\n")
@@ -284,6 +286,7 @@ func TestSelfRepositoryActionSHAPinKeepsRenamedNameAcrossSpellings(t *testing.T)
 		reg.RegisterReusable(httpmock.REST("GET", `repos/`+nwo+`/branches`), httpmock.JSONResponse(httpmock.BranchListResponse("main", parityTestSHA)))
 		reg.RegisterReusable(httpmock.REST("GET", `^/repos/`+nwo+`/git/ref/tags/v2\.2\.2$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v2.2.2", parityTestSHA)))
 		reg.RegisterReusable(httpmock.REST("GET", `^/repos/`+nwo+`/git/ref/heads/main$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/heads/main", parityTestSHA)))
+		reg.RegisterReusable(httpmock.REST("GET", `^/repos/`+nwo+`/git/ref/heads/v2\.2\.2$`), httpmock.StatusResponse(http.StatusNotFound))
 	}
 	httpmock.NoTagsNamed(reg, "krzema12", "github-actions-typing")
 	httpmock.NoTagsNamed(reg, "typesafegithub", "github-actions-typing")
@@ -340,6 +343,7 @@ func TestSelfRepositoryActionKeepsKeyWhenWorkflowUsesOldName(t *testing.T) {
 				reg.RegisterReusable(httpmock.REST("GET", `repos/`+nwo+`/branches`), httpmock.JSONResponse(httpmock.BranchListResponse("main", parityTestSHA)))
 				reg.RegisterReusable(httpmock.REST("GET", `^/repos/`+nwo+`/git/ref/tags/v2(\.2\.2)?$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v2.2.2", parityTestSHA)))
 				reg.RegisterReusable(httpmock.REST("GET", `^/repos/`+nwo+`/git/ref/heads/main$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/heads/main", parityTestSHA)))
+				reg.RegisterReusable(httpmock.REST("GET", `^/repos/`+nwo+`/git/ref/heads/v2\.2\.2$`), httpmock.StatusResponse(http.StatusNotFound))
 			}
 			isolateRunLogs(t)
 			path := writeTempWorkflow(t, "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: $/.github/actions/typing\n      - uses: "+oldName+tt.wfPath+"@"+tt.ref+"\n")
@@ -426,6 +430,7 @@ func TestSelfRepositoryActionRenameWithOtherSpelling(t *testing.T) {
 				reg.RegisterReusable(httpmock.REST("GET", `repos/`+nwo+`/branches`), httpmock.JSONResponse(httpmock.BranchListResponse("main", parityTestSHA)))
 				reg.RegisterReusable(httpmock.REST("GET", `^/repos/`+nwo+`/git/ref/tags/v2(\.2\.2)?$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v2.2.2", parityTestSHA)))
 				reg.RegisterReusable(httpmock.REST("GET", `^/repos/`+nwo+`/git/ref/heads/main$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/heads/main", parityTestSHA)))
+				reg.RegisterReusable(httpmock.REST("GET", `^/repos/`+nwo+`/git/ref/heads/v2\.2\.2$`), httpmock.StatusResponse(http.StatusNotFound))
 			}
 			isolateRunLogs(t)
 			path := writeTempWorkflow(t, "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: $/.github/actions/typing\n      - uses: "+tt.wfUse+"\n")

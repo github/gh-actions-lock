@@ -651,9 +651,9 @@ func TestParity_UnchangedRerunRequestCount(t *testing.T) {
 }
 
 // TestParity_UnchangedRerunRequestCountRESTOnly covers the Dependabot proxy
-// path: one repos/{owner}/{repo} call per unique repository, one ref call per
-// ref that still points at its locked commit, and a commit and a contents
-// call per manifest at a distinct commit.
+// path: one repos/{owner}/{repo} call per unique repository, a tag and a
+// branch call per ref that still points at its locked commit, and a commit
+// and a contents call per manifest at a distinct commit.
 func TestParity_UnchangedRerunRequestCountRESTOnly(t *testing.T) {
 	t.Setenv("GH_ACTIONS_LOCK_DEPENDABOT_PROXY", "1")
 	reg := &httpmock.Registry{}
@@ -673,12 +673,15 @@ func TestParity_UnchangedRerunRequestCountRESTOnly(t *testing.T) {
 	reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/tags/v4$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v4", parityTestSHA)))
 	reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/tags/v4\.2\.1$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v4.2.1", parityTestSHA)))
 	reg.Register(httpmock.REST("GET", `^/repos/actions/setup-go/git/ref/tags/v5$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v5", parityTestSHA)))
+	reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/heads/v4$`), httpmock.StatusResponse(http.StatusNotFound))
+	reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/heads/v4\.2\.1$`), httpmock.StatusResponse(http.StatusNotFound))
+	reg.Register(httpmock.REST("GET", `^/repos/actions/setup-go/git/ref/heads/v5$`), httpmock.StatusResponse(http.StatusNotFound))
 	path := writeParityFixture(t)
 
 	p, err := runParity(t, ct, path)
 	require.NoError(t, err)
 	assert.True(t, p.Valid, "%+v", p.Findings)
-	assert.Equal(t, 9, ct.n, "2 repos + 3 pins + 2 manifests: %v", ct.urls)
+	assert.Equal(t, 12, ct.n, "2 repos + 3 pins x (tag + branch) + 2 manifests: %v", ct.urls)
 }
 
 // countingTransport counts every request, matched or not.
@@ -1090,6 +1093,7 @@ func TestParity_DependabotProxyKeepsRenamedName(t *testing.T) {
 	}))
 	reg.Register(httpmock.REST("GET", `^/repos/krzema12/github-actions-typing/git/ref/tags/v2\.2\.2$`),
 		httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v2.2.2", parityTestSHA)))
+	reg.Register(httpmock.REST("GET", `^/repos/krzema12/github-actions-typing/git/ref/heads/v2\.2\.2$`), httpmock.StatusResponse(http.StatusNotFound))
 	useDefaultTransport(t, reg)
 	path := writeTempWorkflow(t, transferWorkflow, "krzema12/github-actions-typing@v2.2.2=sha1-"+parityTestSHA)
 	wfBefore, err := os.ReadFile(path)
@@ -1124,6 +1128,7 @@ func TestParity_DependabotProxyFirstRunKeepsRenamedName(t *testing.T) {
 	commit := httpmock.JSONResponse(map[string]any{"sha": parityTestSHA})
 	reg.Register(httpmock.REST("GET", `^/repos/typesafegithub/github-actions-typing/commits/v2\.2\.2$`), commit)
 	reg.Register(httpmock.REST("GET", `^/repos/krzema12/github-actions-typing/git/ref/tags/v2\.2\.2$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v2.2.2", parityTestSHA)))
+	reg.Register(httpmock.REST("GET", `^/repos/krzema12/github-actions-typing/git/ref/heads/v2\.2\.2$`), httpmock.StatusResponse(http.StatusNotFound))
 	reg.Register(httpmock.REST("GET", `^/repos/typesafegithub/github-actions-typing/contents/action\.yml$`), httpmock.StatusResponse(http.StatusNotFound))
 	reg.Register(httpmock.REST("GET", `^/repos/typesafegithub/github-actions-typing/contents/action\.yaml$`), httpmock.StatusResponse(http.StatusNotFound))
 	useDefaultTransport(t, reg)
@@ -1170,6 +1175,7 @@ func TestParity_VerifyMutableRefHistory(t *testing.T) {
 					}))
 					reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/commits/`+parityTestSHA+`$`), httpmock.JSONResponse(map[string]any{"sha": parityTestSHA}))
 					reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/tags/v4$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v4", live)))
+					reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/heads/v4$`), httpmock.StatusResponse(http.StatusNotFound))
 				} else {
 					reg.Register(httpmock.GraphQL(`head: object\(expression`), httpmock.JSONResponse(map[string]any{
 						"data": map[string]any{"a0": map[string]any{
@@ -1236,6 +1242,7 @@ jobs:
 				}))
 				reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/commits/`+parityTestSHA+`$`), httpmock.JSONResponse(map[string]any{"sha": parityTestSHA}))
 				reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/tags/v4$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v4", live)))
+				reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/heads/v4$`), httpmock.StatusResponse(http.StatusNotFound))
 			} else {
 				reg.Register(httpmock.GraphQL(`head: object\(expression`), httpmock.JSONResponse(map[string]any{
 					"data": map[string]any{"a0": map[string]any{
@@ -1414,6 +1421,7 @@ func TestParity_VerifyRefCaseSensitive(t *testing.T) {
 						heads = append(heads, ref)
 						return httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/"+ref, parityTestSHA))(req)
 					})
+					reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/heads/`+ref+`$`), httpmock.StatusResponse(http.StatusNotFound))
 				}
 			} else {
 				reg.Register(httpmock.GraphQL(`head: object\(expression`), func(req *http.Request) (*http.Response, error) {
@@ -1463,6 +1471,7 @@ func TestParity_CancelDuringAncestryAborts(t *testing.T) {
 				}))
 				reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/commits/`+parityTestSHA+`$`), httpmock.JSONResponse(map[string]any{"sha": parityTestSHA}))
 				reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/tags/v4$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v4", live)))
+				reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/heads/v4$`), httpmock.StatusResponse(http.StatusNotFound))
 			} else {
 				reg.Register(httpmock.GraphQL(`head: object\(expression`), httpmock.JSONResponse(map[string]any{
 					"data": map[string]any{"a0": map[string]any{
@@ -1758,6 +1767,7 @@ func TestSHARecordedRef_FixReRecords(t *testing.T) {
 						httpmock.JSONResponse(map[string]any{"status": tt.compare, "merge_base_commit": map[string]any{"sha": base}}))
 				}
 				httpmock.NoTagsNamed(reg, "actions", "checkout")
+				reg.RegisterReusable(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/heads/v6\.1\.0$`), httpmock.StatusResponse(http.StatusNotFound))
 				isolateRunLogs(t)
 				path := writeFullSHAWorkflow(t, parityTestSHA)
 				lockBefore := readTempLockfilePins(t)
@@ -1905,6 +1915,7 @@ func TestSHARecordedRef_ChildFixRepairs(t *testing.T) {
 							httpmock.JSONResponse(map[string]any{"status": tt.compare, "merge_base_commit": map[string]any{"sha": base}}))
 					}
 					httpmock.NoTagsNamed(reg, "actions", repo)
+					reg.RegisterReusable(httpmock.REST("GET", `^/repos/actions/`+repo+`/git/ref/heads/v4\.2\.0$`), httpmock.StatusResponse(http.StatusNotFound))
 				}
 				isolateRunLogs(t)
 				wf, lockBefore := writeOwnSHAChildLock(t, tt.transitive)
@@ -2147,6 +2158,7 @@ func TestSHARecordedRef_StaleRootRepairs(t *testing.T) {
 						httpmock.JSONResponse(map[string]any{"status": tt.compare, "merge_base_commit": map[string]any{"sha": base}}))
 				}
 				httpmock.NoTagsNamed(reg, "actions", repo)
+				reg.RegisterReusable(httpmock.REST("GET", `^/repos/actions/`+repo+`/git/ref/heads/v4\.2\.0$`), httpmock.StatusResponse(http.StatusNotFound))
 			}
 			isolateRunLogs(t)
 			writeTempWorkflow(t, `
@@ -2261,6 +2273,7 @@ func TestSHARecordedRef_RepairFollowsTheWrite(t *testing.T) {
 						httpmock.JSONResponse(map[string]any{"status": compare, "merge_base_commit": map[string]any{"sha": base}}))
 				}
 				httpmock.NoTagsNamed(reg, "actions", repo)
+				reg.RegisterReusable(httpmock.REST("GET", `^/repos/actions/`+repo+`/git/ref/heads/v4\.2\.0$`), httpmock.StatusResponse(http.StatusNotFound))
 			}
 			isolateRunLogs(t)
 			writeTempWorkflow(t, "on: push\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n")
@@ -2336,6 +2349,7 @@ func TestSHARecordedRef_SameCommitTagAndSHA(t *testing.T) {
 				httpmock.JSONResponse(map[string]any{"status": "behind", "merge_base_commit": map[string]any{"sha": parityTestSHA}}))
 		}
 		httpmock.NoTagsNamed(reg, "actions", repo)
+		reg.RegisterReusable(httpmock.REST("GET", `^/repos/actions/`+repo+`/git/ref/heads/v4\.2\.0$`), httpmock.StatusResponse(http.StatusNotFound))
 	}
 	isolateRunLogs(t)
 	cache := "actions/cache@" + parityTestSHA
@@ -4204,6 +4218,8 @@ func TestParity_AcceptMovedCarriesProofThroughNarrowing(t *testing.T) {
 		httpmock.JSONResponse(httpmock.TagListResponse("v4.2.1", parityTestMoved, "v4", parityTestMoved)))
 	reg.RegisterReusable(httpmock.REST("GET", `repos/octo/root/tags`),
 		httpmock.JSONResponse(httpmock.TagListResponse("v1.0.0", liveRoot, "v1", liveRoot)))
+	reg.RegisterReusable(httpmock.REST("GET", `^/repos/o/child/git/ref/tags/v4\.2\.1$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v4.2.1", parityTestMoved)))
+	reg.RegisterReusable(httpmock.REST("GET", `^/repos/o/child/git/ref/heads/v4\.2\.1$`), httpmock.StatusResponse(http.StatusNotFound))
 	useDefaultTransport(t, reg)
 	path := writeTempWorkflow(t, `
 name: ci
@@ -4694,6 +4710,7 @@ func TestParity_AcceptMovedRepairLocksRewrittenPin(t *testing.T) {
 		httpmock.JSONResponse(map[string]any{"status": "diverged", "merge_base_commit": map[string]any{"sha": "cccccccccccccccccccccccccccccccccccccccc"}}))
 	reg.RegisterReusable(httpmock.REST("GET", `repos/actions/checkout/git/ref/tags/v7.0.0`),
 		httpmock.JSONResponse(map[string]any{"ref": "refs/tags/v7.0.0", "object": map[string]any{"sha": parityTestSHA, "type": "commit"}}))
+	reg.RegisterReusable(httpmock.REST("GET", `repos/actions/checkout/git/ref/heads/v7\.0\.0$`), httpmock.StatusResponse(http.StatusNotFound))
 	path := writeFullSHAWorkflow(t, "v6-gone")
 
 	_, stderr, err := runCommandWithHTTP(t, reg, "--accept-moved", "--no-interactive", path)
@@ -5275,6 +5292,7 @@ func TestSHARecordedRef_RenameKeepsFullSHAUse(t *testing.T) {
 		}
 	}
 	httpmock.NoTagsNamed(reg, "typesafegithub", "github-actions-typing")
+	reg.RegisterReusable(httpmock.REST("GET", `^/repos/typesafegithub/github-actions-typing/git/ref/heads/v2\.2\.2$`), httpmock.StatusResponse(http.StatusNotFound))
 	isolateRunLogs(t)
 	path := writeTempWorkflow(t, strings.Replace(transferWorkflow, "@v2.2.2", "@"+parityTestSHA, 1),
 		oldName+"@"+parityTestSHA+"=sha1-"+parityTestSHA)
@@ -5327,4 +5345,68 @@ jobs:
 		categories = append(categories, f.Category)
 	}
 	assert.Equal(t, []string{"ref-moved"}, categories)
+}
+
+// ambiguousParity answers parity for a ref that names a tag at the pinned
+// commit and a same-named branch at another one (#326).
+func ambiguousParity() httpmock.Responder {
+	return httpmock.JSONResponse(map[string]any{
+		"data": map[string]any{"a0": map[string]any{
+			"nameWithOwner": "actions/checkout",
+			"databaseId":    1,
+			"commit":        map[string]any{"oid": parityTestSHA},
+			"tag":           map[string]any{"oid": parityTestSHA},
+			"tagRef":        map[string]any{"oid": parityTestSHA},
+			"head":          map[string]any{"oid": parityTestMoved},
+			"headRef":       map[string]any{"oid": parityTestMoved},
+		}},
+	})
+}
+
+// TestParity_AmbiguousRefRejected: the Actions backend rejects a ref that
+// names both a tag and a branch at different commits, so neither a fix run
+// nor --verify may pass it.
+func TestParity_AmbiguousRefRejected(t *testing.T) {
+	const workflow = `
+name: ci
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4.4.0
+`
+	const detail = "ref v4.4.0 of actions/checkout names both a tag and a branch at different commits"
+
+	t.Run("fix run", func(t *testing.T) {
+		reg := &httpmock.Registry{}
+		// The parity stub goes first: the resolve stub matches any query for the repo.
+		reg.Register(httpmock.GraphQL(`commit: object\(oid`), ambiguousParity())
+		reg.Register(httpmock.GraphQLForRepo("actions", "checkout"), httpmock.JSONResponse(map[string]any{
+			"data": map[string]any{"a0": testRepoResponse("actions/checkout", parityTestSHA, nodeActionYAML)},
+		}))
+		reg.Register(httpmock.REST("GET", `^/repos/actions/checkout$`), httpmock.JSONResponse(map[string]any{
+			"full_name": "actions/checkout", "id": 1, "owner": map[string]any{"id": 1},
+		}))
+		path := writeTempWorkflow(t, workflow)
+
+		_, stderr, err := runCommandWithHTTP(t, reg, "--no-narrow", "--no-interactive", path)
+		require.ErrorIs(t, err, errSilent, stderr)
+		assert.Contains(t, stderr, "Ref is both a tag and a branch actions/checkout@v4.4.0")
+		assert.Contains(t, stderr, detail)
+		assert.Contains(t, stderr, "point `uses:` at a tag or branch whose name isn't shared, or at a full commit SHA")
+		assert.NoFileExists(t, filepath.Join(".github", "workflows", "actions.lock"))
+	})
+
+	t.Run("verify", func(t *testing.T) {
+		reg := &httpmock.Registry{}
+		reg.Register(httpmock.GraphQL(`commit: object\(oid`), ambiguousParity())
+		path := writeTempWorkflow(t, workflow, "actions/checkout@v4.4.0=sha1-"+parityTestSHA)
+
+		p, err := runParity(t, reg, "--verify", path)
+		require.Error(t, err)
+		require.Len(t, p.Findings, 1, "%+v", p.Findings)
+		assert.Equal(t, "unreachable-pin", p.Findings[0].Category)
+		assert.Contains(t, p.Findings[0].Detail, detail)
+	})
 }

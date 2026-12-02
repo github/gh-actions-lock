@@ -546,6 +546,7 @@ func TestRun_LockedManifestsInconclusive(t *testing.T) {
 				useDefaultTransport(t, reg)
 				reg.Register(httpmock.REST("GET", `^/repos/acme/comp$`), httpmock.JSONResponse(map[string]any{"full_name": "acme/comp", "id": 1, "owner": map[string]any{"id": 1}}))
 				reg.Register(httpmock.REST("GET", `^/repos/acme/comp/git/ref/tags/v1$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v1", entrySHA(0, ""))))
+				reg.Register(httpmock.REST("GET", `^/repos/acme/comp/git/ref/heads/v1$`), httpmock.StatusResponse(http.StatusNotFound))
 				reg.RegisterReusable(httpmock.REST("GET", `/commits/`), httpmock.StatusResponse(http.StatusBadGateway))
 			}
 
@@ -847,6 +848,7 @@ func TestRun_SharedSelfActionSHAPinIsLockedForEveryWorkflow(t *testing.T) {
 				owner, repo, _ := strings.Cut(nwo, "/")
 				httpmock.NoTagsNamed(reg, owner, repo)
 			}
+			reg.RegisterReusable(httpmock.REST("GET", `^/repos/octo/cache/git/ref/heads/v2\.0\.0$`), httpmock.StatusResponse(http.StatusNotFound))
 			registerLive(reg, manifests, commits)
 			stubGraph(t, reg, nil, commits, nil)
 			useDefaultTransport(t, reg)
@@ -1145,6 +1147,8 @@ func TestRun_SubPathUsingItsRepoLocksWithoutSelfEdge(t *testing.T) {
 	registerLockedManifests(reg, manifests)
 	reg.RegisterReusable(httpmock.REST("GET", `repos/octo/kit/tags`),
 		httpmock.JSONResponse(httpmock.TagListResponse("v1.2.3", kitSHA, "v1", kitSHA)))
+	reg.RegisterReusable(httpmock.REST("GET", `^/repos/octo/kit/git/ref/tags/v1\.2\.3$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v1.2.3", kitSHA)))
+	reg.RegisterReusable(httpmock.REST("GET", `^/repos/octo/kit/git/ref/heads/v1\.2\.3$`), httpmock.StatusResponse(http.StatusNotFound))
 	registerLive(reg, manifests, commits)
 	reg.RegisterReusable(httpmock.REST("GET", `repos/octo/kit$`), httpmock.JSONResponse(map[string]any{"id": 1, "owner": map[string]any{"id": 1}}))
 	stubGraph(t, reg, nil, commits, nil)
@@ -1340,6 +1344,8 @@ func TestRun_PathPrefixedTagNarrowsWithinItsFamily(t *testing.T) {
 	registerLockedManifests(reg, nil)
 	reg.RegisterReusable(httpmock.REST("GET", `repos/octo/tools/tags`), httpmock.JSONResponse(httpmock.TagListResponse(
 		"v9.9.9", toolsSHA, "build/v0.7.0", toolsSHA, "verify/v0.5.1", toolsSHA, "verify/v0", toolsSHA)))
+	reg.RegisterReusable(httpmock.REST("GET", `^/repos/octo/tools/git/ref/tags/verify/v0\.5\.1$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/verify/v0.5.1", toolsSHA)))
+	reg.RegisterReusable(httpmock.REST("GET", `^/repos/octo/tools/git/ref/heads/verify/v0\.5\.1$`), httpmock.StatusResponse(http.StatusNotFound))
 	reg.RegisterReusable(httpmock.REST("GET", `repos/octo/tools$`), httpmock.JSONResponse(map[string]any{"id": 1, "owner": map[string]any{"id": 1}}))
 	registerLive(reg, nil, commits)
 	stubGraph(t, reg, nil, commits, nil)
@@ -1357,4 +1363,33 @@ func TestRun_PathPrefixedTagNarrowsWithinItsFamily(t *testing.T) {
 		_, stderr, err := runCommandWithHTTP(t, reg, mode, path)
 		require.NoError(t, err, "%s: %s\n%s", mode, stderr, lock)
 	}
+}
+
+// TestRun_NarrowingSkipsAmbiguousTag: a patch tag that shares its name with a
+// branch at another commit is rejected by the Actions backend, so narrowing
+// keeps the original ref rather than writing that tag.
+func TestRun_NarrowingSkipsAmbiguousTag(t *testing.T) {
+	const kitSHA = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+	const branchSHA = "dddddddddddddddddddddddddddddddddddddddd"
+	commits := map[string]string{"octo/kit": kitSHA}
+	reg := &httpmock.Registry{}
+	registerLockedManifests(reg, nil)
+	reg.RegisterReusable(httpmock.REST("GET", `repos/octo/kit/tags`),
+		httpmock.JSONResponse(httpmock.TagListResponse("v4.4.0", kitSHA, "v4", kitSHA)))
+	reg.RegisterReusable(httpmock.REST("GET", `^/repos/octo/kit/git/ref/tags/v4\.4\.0$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v4.4.0", kitSHA)))
+	reg.RegisterReusable(httpmock.REST("GET", `^/repos/octo/kit/git/ref/heads/v4\.4\.0$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/heads/v4.4.0", branchSHA)))
+	reg.RegisterReusable(httpmock.REST("GET", `repos/octo/kit$`), httpmock.JSONResponse(map[string]any{"id": 1, "owner": map[string]any{"id": 1}}))
+	registerLive(reg, nil, commits)
+	stubGraph(t, reg, nil, commits, nil)
+	useDefaultTransport(t, reg)
+	path := writeTempWorkflow(t, "name: ci\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo/kit@v4\n")
+
+	_, stderr, err := runCommandWithHTTP(t, reg, "--no-interactive", path)
+	require.NoError(t, err, stderr)
+	workflow, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(workflow), "uses: octo/kit@v4\n")
+	lock := readTempLockfilePins(t)
+	assert.Contains(t, lock, "'octo/kit@v4':\n        ref: 'v4'\n        commit: 'sha1-"+kitSHA+"'\n")
+	assert.NotContains(t, lock, "v4.4.0")
 }

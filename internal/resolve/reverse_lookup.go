@@ -45,8 +45,18 @@ func (r *Resolver) DiscoverContainingDefault(ctx context.Context, owner, repo, s
 	if err != nil {
 		return "", "", err
 	}
-	if len(tags) > 0 {
-		return pickPreferredTag(tags, hintRef), "", nil
+	for len(tags) > 0 {
+		tag := pickPreferredTag(tags, hintRef)
+		t, err := r.gh.LookupRefName(ctx, owner, repo, tag)
+		if err != nil {
+			return "", "", err
+		}
+		// A same-named branch at another commit makes the backend reject
+		// the tag as ambiguous.
+		if !t.Ambiguous {
+			return tag, "", nil
+		}
+		tags = slices.DeleteFunc(tags, func(n string) bool { return n == tag })
 	}
 	branch, err = c.containingBranch(ctx, sha, hintRef, defaultBranch)
 	if err != nil {
@@ -96,7 +106,8 @@ func (c refCandidates) tagsAt(ctx context.Context, sha string) ([]string, error)
 
 // RefNamesCommit reports whether `uses: owner/repo@name` would run exactly
 // sha: name is recordable and, looked up the way the Actions backend looks
-// it up (tag first, then branch), points at sha now. Repairing a full-SHA
+// it up (tag first, then branch), points at sha now, and isn't ambiguous.
+// Repairing a full-SHA
 // `uses:` to a recorded ref goes through it, whether that ref was recorded
 // as a tag or a branch.
 func (r *Resolver) RefNamesCommit(ctx context.Context, owner, repo, name, sha string) (bool, error) {
@@ -108,7 +119,7 @@ func (c refCandidates) namesCommit(ctx context.Context, name, sha string) (bool,
 		return false, nil
 	}
 	t, err := c.r.gh.LookupRefName(ctx, c.owner, c.repo, name)
-	return err == nil && t.Kind != ghapi.NoRef && strings.EqualFold(t.Commit, sha), err
+	return err == nil && t.Kind != ghapi.NoRef && !t.Ambiguous && strings.EqualFold(t.Commit, sha), err
 }
 
 // containingBranch returns the first recordable branch containing sha in

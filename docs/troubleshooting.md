@@ -139,6 +139,7 @@ Related headlines:
 * **Ref no longer exists:** The tag or branch that the lockfile records was deleted. Point `uses:` at a tag or branch that exists, then run `gh actions-lock`.
 * **Not a tag or branch:** The reference isn't a tag or branch name. Point `uses:` at a tag or branch, then run `gh actions-lock`.
 * **Ref name refused:** GitHub Actions doesn't accept the reference name. See [Unsupported reference syntax](#unsupported-reference-syntax).
+* **Ref is both a tag and a branch:** The reference names a tag and a branch that point at different commits, so GitHub Actions rejects it as ambiguous. Point `uses:` at a tag or branch whose name isn't shared, or at a full-length commit SHA, then run `gh actions-lock`.
 
 ### `tag-commit-mismatch`
 

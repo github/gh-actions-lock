@@ -33,6 +33,9 @@ func TestReverseLookup_ContainingBranchDoesNotIdentifyHistoricalCommit(t *testin
 		t.Run(tt.name, func(t *testing.T) {
 			reg := &httpmock.Registry{}
 			httpmock.NoTagsNamed(reg, "owner", "action")
+			if tt.tag != "" {
+				reg.Register(httpmock.REST("GET", `^/repos/owner/action/git/ref/heads/v1\.0\.0$`), httpmock.StatusResponse(http.StatusNotFound))
+			}
 			defer reg.Verify(t)
 			reg.Register(httpmock.REST("GET", `repos/owner/action$`),
 				httpmock.JSONResponse(map[string]any{"default_branch": "main"}))
@@ -104,6 +107,9 @@ func TestDiscoverContaining_TaggedSHASkipsBranchSearch(t *testing.T) {
 				httpmock.JSONResponse(httpmock.TagListResponse(tt.page2...)))
 			reg.RegisterReusable(httpmock.RESTWithQuery("GET", `repos/github/codeql-action/tags`, "per_page=100"),
 				httpmock.JSONResponse(httpmock.TagListResponse(tt.firstPage...)))
+			reg.Register(httpmock.REST("GET", `^/repos/github/codeql-action/git/ref/tags/v3\.35\.3$`),
+				httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v3.35.3", sha)))
+			reg.Register(httpmock.REST("GET", `^/repos/github/codeql-action/git/ref/heads/v3\.35\.3$`), httpmock.StatusResponse(http.StatusNotFound))
 			branchSearch := func(req *http.Request) (*http.Response, error) {
 				t.Errorf("unexpected branch search request: %s", req.URL)
 				return nil, fmt.Errorf("unexpected request")
@@ -226,6 +232,7 @@ func TestReverseLookup_KeepsSHAUseForTagWithAt(t *testing.T) {
 	sha := strings.Repeat("a", 40)
 	reg := &httpmock.Registry{}
 	httpmock.NoTagsNamed(reg, "actions", "attest")
+	reg.Register(httpmock.REST("GET", `^/repos/actions/attest/git/ref/heads/predicate@2\.0\.0$`), httpmock.StatusResponse(http.StatusNotFound))
 	reg.Register(httpmock.REST("GET", `repos/actions/attest/tags`), httpmock.JSONResponse(httpmock.TagListResponse("predicate@2.0.0", sha)))
 	reg.Register(httpmock.REST("GET", `repos/actions/attest/branches`), httpmock.JSONResponse(httpmock.BranchListResponse("main", sha)))
 	r, err := New("github.com", pinpool.New(2, nil), WithTransport(reg))

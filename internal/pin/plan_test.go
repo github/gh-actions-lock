@@ -101,6 +101,7 @@ func TestNarrowDirectDeps_SameNWOSiblingRefsNormalizeIndependently(t *testing.T)
 	reg := &httpmock.Registry{}
 
 	httpmock.NoTagsNamed(reg, "actions", "checkout")
+	reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/heads/v21$`), httpmock.StatusResponse(404))
 	reg.Register(
 		httpmock.REST("GET", `repos/actions/checkout/tags`),
 		httpmock.JSONResponse(httpmock.TagListResponse("v4.2.1", patchSHA, "v21", bareSHA)),
@@ -572,6 +573,7 @@ func TestNarrowVerifiedEntries_StickyPrecision(t *testing.T) {
 		tagger, reg := newTagger(t)
 		reg.Register(httpmock.REST("GET", `repos/actions/checkout/git/ref/tags/z-129$`),
 			httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/z-129", sha)))
+		reg.Register(httpmock.REST("GET", `repos/actions/checkout/git/ref/heads/z-129$`), httpmock.StatusResponse(404))
 		resolver, err := resolve.New("github.com", pinpool.New(2, nil), resolve.WithTransport(reg))
 		require.NoError(t, err)
 		report := fastPathReport(sha)
@@ -760,6 +762,7 @@ func TestPlanNormalizationRespectsLockedTarget(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			reg := &httpmock.Registry{}
 			reg.RegisterReusable(httpmock.REST("GET", `/git/ref/tags/`), httpmock.StatusResponse(404))
+			reg.RegisterReusable(httpmock.REST("GET", `/git/ref/heads/v1\.0\.0$`), httpmock.StatusResponse(404))
 			defer reg.Verify(t)
 			reg.Register(httpmock.REST("GET", `repos/`+tt.nwo+`$`),
 				httpmock.JSONResponse(map[string]any{"default_branch": "main"}))
@@ -1059,6 +1062,7 @@ func TestNoNarrow_BareSHA(t *testing.T) {
 		t.Helper()
 		reg := &httpmock.Registry{}
 		httpmock.NoTagsNamed(reg, "actions", "checkout")
+		reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/heads/v21$`), httpmock.StatusResponse(404))
 
 		// GraphQL: resolve the bare-SHA ref to itself.
 		reg.Register(
