@@ -115,3 +115,38 @@ func TestCooledTag(t *testing.T) {
 		})
 	}
 }
+
+// Expectations match Ruby's File.fnmatch?, which Dependabot uses for
+// cooldown include and exclude.
+func TestMatchesAny_Fnmatch(t *testing.T) {
+	for _, tc := range []struct {
+		pattern, name string
+		want          bool
+	}{
+		{"actions/*", "actions/setup-go", true},
+		{"*", "actions/setup-go", true},
+		{"actions/setup-g?", "actions/setup-go", true},
+		{"Actions/Checkout", "actions/checkout", true},
+		{"actions/[cs]*", "actions/checkout", true},
+		{"actions/[cs]*", "actions/setup-go", true},
+		{"actions/[cs]*", "actions/upload-artifact", false},
+		{"actions/[!c]*", "actions/setup-go", true},
+		{"actions/[!c]*", "actions/checkout", false},
+		{"actions/[^c]*", "actions/setup-go", true},
+		{"o/r[b-d]", "o/rc", true},
+		{"o/r[b-d]", "o/re", false},
+		{"o/a[-b]c", "o/a-c", true},
+		{`o/a[\-]c`, "o/a-c", true},
+		{`o/a[\]]c`, "o/a]c", true},
+		{`o/a\*c`, "o/a*c", true},
+		{`o/a\*c`, "o/abc", false},
+		{"o/a[]]c", "o/a]c", false},
+		{"o/a[!]]c", "o/ab]c", true},
+		{"o/a[bc", "o/a[bc", false},
+		{"o/a.c", "o/abc", false},
+	} {
+		t.Run(tc.pattern+" "+tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, matchesAny([]string{tc.pattern}, tc.name))
+		})
+	}
+}

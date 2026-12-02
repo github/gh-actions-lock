@@ -1381,7 +1381,7 @@ func TestPlanWorkflow_CooldownHoldsBackFreshFloatingRef(t *testing.T) {
 	)
 	daysAgo := func(d int) string { return time.Now().Add(-time.Duration(d) * 24 * time.Hour).Format(time.RFC3339) }
 
-	plan := func(t *testing.T, noNarrow, heldBackHasAction bool) (planResult, []string) {
+	plan := func(t *testing.T, noNarrow, heldBackHasAction bool, store *lockfile.State) (planResult, []string) {
 		t.Helper()
 		reg := &httpmock.Registry{}
 		var queried []string
@@ -1433,13 +1433,16 @@ func TestPlanWorkflow_CooldownHoldsBackFreshFloatingRef(t *testing.T) {
 			Pool:     pinpool.New(2, nil),
 			NoNarrow: noNarrow,
 			Cooldown: tag.CooldownConfig{DefaultDays: 7},
+			Store:    store,
+			// An empty retained set: no lockfile entry is kept by this run.
+			retainedLockTargets: map[string]bool{},
 		}, func(string) {})
 		require.NoError(t, err)
 		return result, queried
 	}
 
 	t.Run("pins the newest release older than the cooldown", func(t *testing.T) {
-		result, queried := plan(t, false, true)
+		result, queried := plan(t, false, true, nil)
 
 		require.Len(t, result.wplans, 1)
 		assert.Equal(t, map[string]string{"actions/setup-go@v4": "actions/setup-go@v4.1.0"}, result.wplans[0].Rewrites)
@@ -1453,7 +1456,22 @@ func TestPlanWorkflow_CooldownHoldsBackFreshFloatingRef(t *testing.T) {
 	})
 
 	t.Run("keeps the newest release when the held-back one lacks the action", func(t *testing.T) {
-		result, _ := plan(t, false, false)
+		result, _ := plan(t, false, false, nil)
+
+		require.Len(t, result.wplans, 1)
+		assert.Equal(t, map[string]string{"actions/setup-go@v4": "actions/setup-go@v4.3.0"}, result.wplans[0].Rewrites)
+		require.Len(t, result.entries, 1)
+		assert.Equal(t, freshSHA, result.entries[0].SHA)
+	})
+
+	t.Run("keeps the newest release when an unused lock entry disagrees with the held-back tag", func(t *testing.T) {
+		store, err := lockfile.LoadState(t.TempDir(), fakeMeta{})
+		require.NoError(t, err)
+		forged := dep.Dependency{NWO: "actions/setup-go", Ref: "v4.1.0", SHA: "4444444444444444444444444444444444444444", HashAlgo: "sha1"}
+		require.NoError(t, store.Set(context.Background(), "gone.yml",
+			[]dep.Dependency{forged}, nil, map[string]bool{forged.Key(): true}))
+
+		result, _ := plan(t, false, true, store)
 
 		require.Len(t, result.wplans, 1)
 		assert.Equal(t, map[string]string{"actions/setup-go@v4": "actions/setup-go@v4.3.0"}, result.wplans[0].Rewrites)
@@ -1462,7 +1480,7 @@ func TestPlanWorkflow_CooldownHoldsBackFreshFloatingRef(t *testing.T) {
 	})
 
 	t.Run("no-narrow keeps the floating ref", func(t *testing.T) {
-		result, queried := plan(t, true, true)
+		result, queried := plan(t, true, true, nil)
 
 		require.Len(t, result.wplans, 1)
 		assert.Empty(t, result.wplans[0].Rewrites)

@@ -42,17 +42,88 @@ func (c CooldownConfig) CooldownDays(owner, repo string) int {
 	return c.DefaultDays
 }
 
-// matchesAny reports whether name matches one of Dependabot's fnmatch-style
-// patterns, where `*` also matches `/`. Names compare case-insensitively
+// matchesAny reports whether name matches one of Dependabot's patterns, which
+// it checks with Ruby's File.fnmatch? and no flags: `*` also matches `/`, and
+// `[...]`, `[!...]` and `\` escapes work. Names compare case-insensitively
 // because GitHub owner and repository names do.
 func matchesAny(patterns []string, name string) bool {
 	for _, p := range patterns {
-		expr := "(?i)^" + strings.ReplaceAll(strings.ReplaceAll(regexp.QuoteMeta(p), `\*`, ".*"), `\?`, ".") + "$"
-		if ok, _ := regexp.MatchString(expr, name); ok {
+		expr, ok := fnmatchRegexp(p)
+		if !ok {
+			continue
+		}
+		if ok, _ := regexp.MatchString("(?i)^"+expr+"$", name); ok {
 			return true
 		}
 	}
 	return false
+}
+
+// fnmatchRegexp translates a File.fnmatch? pattern into a regexp. ok is false
+// for a pattern with an unclosed `[`, which fnmatch never matches.
+func fnmatchRegexp(pattern string) (string, bool) {
+	var b strings.Builder
+	rs := []rune(pattern)
+	for i := 0; i < len(rs); i++ {
+		switch r := rs[i]; {
+		case r == '\\' && i+1 < len(rs):
+			i++
+			b.WriteString(regexp.QuoteMeta(string(rs[i])))
+		case r == '*':
+			b.WriteString(".*")
+		case r == '?':
+			b.WriteString(".")
+		case r == '[':
+			class, end, ok := fnmatchClass(rs, i)
+			if !ok {
+				return "", false
+			}
+			b.WriteString(class)
+			i = end
+		default:
+			b.WriteString(regexp.QuoteMeta(string(r)))
+		}
+	}
+	return b.String(), true
+}
+
+// fnmatchClass translates the bracket expression starting at rs[start] and
+// returns the index of its closing `]`. As in fnmatch, the first `]` always
+// closes the set, so `[]` matches nothing and `[!]` matches any character.
+func fnmatchClass(rs []rune, start int) (string, int, bool) {
+	i := start + 1
+	negate := i < len(rs) && (rs[i] == '!' || rs[i] == '^')
+	if negate {
+		i++
+	}
+	var set strings.Builder
+	for ; i < len(rs); i++ {
+		switch r := rs[i]; {
+		case r == ']':
+			switch {
+			case set.Len() > 0 && negate:
+				return "[^" + set.String() + "]", i, true
+			case set.Len() > 0:
+				return "[" + set.String() + "]", i, true
+			case negate:
+				return ".", i, true
+			default:
+				return `[^\x00-\x{10FFFF}]`, i, true
+			}
+		case r == '\\' && i+1 < len(rs):
+			i++
+			if rs[i] == '-' {
+				set.WriteString(`\-`)
+			} else {
+				set.WriteString(regexp.QuoteMeta(string(rs[i])))
+			}
+		case r == '-':
+			set.WriteRune(r)
+		default:
+			set.WriteString(regexp.QuoteMeta(string(r)))
+		}
+	}
+	return "", 0, false
 }
 
 // CooledTag holds back a floating version ref (v4, v4.2) whose current

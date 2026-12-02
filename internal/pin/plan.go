@@ -541,7 +541,8 @@ func cooledKey(ref parserlock.ActionRef) string {
 // the workflow: never to recorded pins, composite action refs, refs kept
 // imprecise, --no-narrow runs, or Dependabot, which applies its own cooldown
 // and reads back only actions.lock. A held-back release that conflicts with
-// a lockfile entry or lacks one of the requested actions is not used.
+// any lockfile entry, used or not, or lacks one of the requested actions is
+// not used, because resolution would otherwise trust that entry's commit.
 func coolRefs(ctx context.Context, opts PlanOptions, unrecorded, rewriteRefs []parserlock.ActionRef) cooledRefs {
 	if opts.Tagger == nil || opts.Resolver == nil || opts.NoNarrow || ghapi.DependabotProxy() {
 		return nil
@@ -568,7 +569,7 @@ func coolRefs(ctx context.Context, opts PlanOptions, unrecorded, rewriteRefs []p
 			}
 			days := opts.Cooldown.CooldownDays(ref.Owner, ref.Repo)
 			held, ok := opts.Tagger.CooledTag(ctx, ref.Owner, ref.Repo, ref.Ref, days, now)
-			if !ok || hasConflictingLockTarget(opts, ref.NWO(), held.Name, held.SHA) {
+			if !ok || lockTargetConflicts(opts, ref.NWO(), held.Name, held.SHA) {
 				continue
 			}
 			out[key] = held.Name
@@ -1026,14 +1027,20 @@ func staleRoots(report *checks.Report, opts PlanOptions) map[string]map[string]b
 }
 
 func hasConflictingLockTarget(opts PlanOptions, nwo, ref, sha string) bool {
-	if opts.Store == nil {
-		return false
-	}
 	key := strings.ToLower(nwo) + "@" + ref
 	if opts.retainedLockTargets != nil && !opts.retainedLockTargets[key] {
 		return false
 	}
-	action, ok := opts.Store.File().Dependencies[key]
+	return lockTargetConflicts(opts, nwo, ref, sha)
+}
+
+// lockTargetConflicts reports whether the lockfile records nwo@ref at a
+// commit other than sha, whether or not this run keeps that entry.
+func lockTargetConflicts(opts PlanOptions, nwo, ref, sha string) bool {
+	if opts.Store == nil {
+		return false
+	}
+	action, ok := opts.Store.File().Dependencies[strings.ToLower(nwo)+"@"+ref]
 	if !ok {
 		return false
 	}
