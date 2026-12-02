@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cli/go-gh/v2/pkg/api"
+	"github.com/cli/go-gh/v2/pkg/config"
 	"github.com/github/gh-actions-lock/internal/profile"
 	"github.com/github/gh-actions-lock/internal/syncmap"
 	"golang.org/x/sync/singleflight"
@@ -148,7 +149,7 @@ func newClient(hostname string, opts ...ClientOption) (*Client, error) {
 		apiOpts.LogIgnoreEnv = cfg.logIgnore
 	default:
 		// Integration tests: skip TLS verification when GH_ACTIONS_LOCK_INSECURE is set.
-		retry := newRetryTransport(apiTransport(os.Getenv("GH_ACTIONS_LOCK_INSECURE") != ""), cfg.budget)
+		retry := newRetryTransport(apiTransport(os.Getenv("GH_ACTIONS_LOCK_INSECURE") != "", ghUnixSocket()), cfg.budget)
 		c.anonHTTP = &http.Client{Transport: retry}
 		var t http.RoundTripper = retry
 		if cfg.profile != nil {
@@ -191,6 +192,17 @@ func newClient(hostname string, opts ...ClientOption) (*Client, error) {
 	}
 
 	return c, nil
+}
+
+// ghUnixSocket returns gh's http_unix_socket setting, or "". go-gh applies it
+// only when it builds the transport, and newClient always supplies one.
+func ghUnixSocket() string {
+	cfg, err := config.Read(nil)
+	if err != nil {
+		return ""
+	}
+	socket, _ := cfg.Get([]string{"http_unix_socket"})
+	return socket
 }
 
 // DefaultSleep waits d but returns early when ctx is canceled. Useful for
