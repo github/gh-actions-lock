@@ -413,18 +413,29 @@ func (c *cancelOnClose) Close() error {
 
 // apiTransport is the base transport for GitHub API requests: the default
 // transport, with timeouts so a stalled connection fails instead of hanging
-// the run.
-func apiTransport(insecure bool) http.RoundTripper {
+// the run. A non-empty socket sends every request over that Unix socket in
+// plain HTTP, as gh does for its http_unix_socket setting.
+func apiTransport(insecure bool, socket string) http.RoundTripper {
 	t, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		return http.DefaultTransport
 	}
 	t = t.Clone()
-	t.DialContext = (&net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}).DialContext
+	dialer := &net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}
+	t.DialContext = dialer.DialContext
 	t.TLSHandshakeTimeout = tlsHandshakeTimeout
 	t.ResponseHeaderTimeout = responseHeaderTimeout
 	if insecure {
 		t.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // integration tests only
+	}
+	if socket != "" {
+		dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return dialer.DialContext(ctx, "unix", socket)
+		}
+		t.DialContext = dial
+		t.DialTLSContext = dial
+		t.Proxy = nil
+		t.DisableKeepAlives = true
 	}
 	return t
 }
