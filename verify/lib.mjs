@@ -106,10 +106,11 @@ export async function sha256File(path) {
   return createHash("sha256").update(await readFile(path)).digest("hex");
 }
 
-// The statuses curl --retry treats as transient.
-const transient = new Set([408, 429, 500, 502, 503, 504]);
+// Timeouts, rate limits, 5xx and nonstandard codes such as the release CDN's
+// transient 618 may clear up; any other 4xx is a final answer.
+const retryable = (status) => status >= 500 || status === 408 || status === 429;
 
-// downloadFile streams url to dest, retrying network errors and transient statuses
+// downloadFile streams url to dest, retrying network errors and retryable statuses
 // with exponential backoff.
 export async function downloadFile(url, dest, { fetch: get = fetch, retries = 3, delayMs = 1000, wait = sleep } = {}) {
   for (let attempt = 0; ; attempt++) {
@@ -117,7 +118,7 @@ export async function downloadFile(url, dest, { fetch: get = fetch, retries = 3,
     try {
       const res = await get(url);
       if (!res.ok) {
-        retry = transient.has(res.status);
+        retry = retryable(res.status);
         throw new Error(`HTTP ${res.status}`);
       }
       await pipeline(Readable.fromWeb(res.body), createWriteStream(dest));

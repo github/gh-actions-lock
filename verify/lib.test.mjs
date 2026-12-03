@@ -249,6 +249,19 @@ describe("downloadFile", () => {
     assert.deepEqual(waits, [1000, 2000]);
   });
 
+  test("retries an unexpected status such as the release CDN's 618", async () => {
+    const dest = join(tmp, "bin");
+    // Response rejects statuses above 599, but fetch can still return them.
+    const replies = [() => ({ ok: false, status: 618 }), () => respond(200, "binary")];
+    let waits = 0;
+    await downloadFile("https://example.test/a", dest, {
+      fetch: async () => replies.shift()(),
+      wait: async () => waits++,
+    });
+    assert.equal(await readFile(dest, "utf8"), "binary");
+    assert.equal(waits, 1);
+  });
+
   test("does not retry a missing release", async () => {
     let calls = 0;
     await assert.rejects(
