@@ -30,7 +30,7 @@ On GHE.com, `gh` looks the shorthand up on the tenant, so install from the full 
 `gh extension install https://github.com/github/gh-actions-lock`.
 
 Run every command from the repository checkout. The host comes from `--hostname`, then `GH_HOST`,
-then the repository remote, then github.com.
+then the current repository (`GH_REPO` or its remote), then github.com.
 
 ## Modes
 
