@@ -147,8 +147,10 @@ on pull requests and pushes to `main`, then run `gh actions-lock` once so the ne
 - uses: github/gh-actions-lock@verify/vX.Y.Z  # latest verify/v* tag
 ```
 
-It runs `gh actions-lock --verify`. The job's `GITHUB_TOKEN` reads public actions and the repository
-itself; actions from other private or internal repositories need a GitHub App installation token
+It runs `gh actions-lock --verify`. The job's `GITHUB_TOKEN` reads public actions and its repository
+on github.com; on GHE.com it reads the tenant repository, while public github.com lookups use
+`GH_ACTIONS_LOCK_GITHUB_COM_TOKEN`, a stored github.com login, or anonymous access instead.
+Actions from other private or internal repositories need a GitHub App installation token
 that can read them, passed as the action's `token` input.
 
 ## Limits
