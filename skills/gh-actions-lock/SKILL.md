@@ -30,7 +30,7 @@ On GHE.com, `gh` looks the shorthand up on the tenant, so install from the full 
 `gh extension install https://github.com/github/gh-actions-lock`.
 
 Run every command from the repository checkout. The host comes from `--hostname`, then `GH_HOST`,
-then the repository remote, then github.com.
+then the current repository (`GH_REPO` or its remote), then github.com.
 
 ## Modes
 
@@ -147,8 +147,10 @@ on pull requests and pushes to `main`, then run `gh actions-lock` once so the ne
 - uses: github/gh-actions-lock@verify/vX.Y.Z  # latest verify/v* tag
 ```
 
-It runs `gh actions-lock --verify`. The job's `GITHUB_TOKEN` reads public actions and the repository
-itself; actions from other private or internal repositories need a GitHub App installation token
+It runs `gh actions-lock --verify`. The job's `GITHUB_TOKEN` reads public actions and its repository
+on github.com; on GHE.com it reads the tenant repository, while public github.com lookups use
+`GH_ACTIONS_LOCK_GITHUB_COM_TOKEN`, a stored github.com login, or anonymous access instead.
+Actions from other private or internal repositories need a GitHub App installation token
 that can read them, passed as the action's `token` input.
 
 ## Limits
@@ -161,8 +163,9 @@ that can read them, passed as the action's `token` input.
 
 ## Learn more
 
-`gh actions-lock --help` is authoritative for flags. Failed runs print the path of a saved run
-log; attach it to bug reports. Start from these, plus each finding's `doc_url`:
+`gh actions-lock --help` is authoritative for flags. When a failed run prints a saved run-log path,
+attach the log to bug reports; `--json` hides the path, and `--verify-local` saves no log.
+Start from these, plus each finding's `doc_url`:
 
 - [Workflow dependency lockfiles](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles)
 - [Lock workflow dependencies](https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies)

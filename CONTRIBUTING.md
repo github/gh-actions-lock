@@ -51,6 +51,8 @@ make test
 make test-stub
 ```
 
+To inspect CLI output hidden by a catalog assertion interactively on Linux or macOS, run `make test-shell` from the checkout with the integration prerequisites and authentication for live scenarios, then enter `run <scenario>`.
+
 ## Submitting a pull request
 
 1. [Fork][fork] and clone the repository.

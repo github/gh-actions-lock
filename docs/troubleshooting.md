@@ -377,4 +377,5 @@ To fix a problem, restore the lockfile from version control instead, and let the
 
 ## Getting help
 
-See [SUPPORT.md](../SUPPORT.md). When you report a bug, attach the run log that a failed run prints the path to.
+See [SUPPORT.md](../SUPPORT.md). When a failed run prints a saved run-log path, attach the log to bug
+reports; `--json` hides the path, and `--verify-local` saves no log.
