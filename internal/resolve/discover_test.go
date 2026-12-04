@@ -24,6 +24,9 @@ func TestDiscoverContaining_PrefersHintTag(t *testing.T) {
 		httpmock.REST("GET", `repos/actions/checkout/tags`),
 		httpmock.JSONResponse(httpmock.TagListResponse("v4", "abc", "v4.2.1", "abc", "v4.2.2", "abc")),
 	)
+	reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/tags/v4\.2\.2$`),
+		httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v4.2.2", "abc")))
+	reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/heads/v4\.2\.2$`), httpmock.StatusResponse(http.StatusNotFound))
 
 	r, err := New("github.com", pinpool.New(2, nil), WithTransport(reg))
 	if err != nil {
@@ -275,6 +278,9 @@ func TestReverseLookup_PopulatesTagAndRewritesSHAPins(t *testing.T) {
 		httpmock.REST("GET", `repos/actions/checkout/tags`),
 		httpmock.JSONResponse(httpmock.TagListResponse("v4", "abc123")),
 	)
+	reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/tags/v4$`),
+		httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v4", "abc123")))
+	reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/heads/v4$`), httpmock.StatusResponse(http.StatusNotFound))
 
 	r, err := New("github.com", pinpool.New(2, nil), WithTransport(reg))
 	if err != nil {
@@ -664,9 +670,41 @@ func TestRefNamesCommit_TenantHost(t *testing.T) {
 	}
 	reg.Register(onTenant(`repos/o/r$`), httpmock.JSONResponse(map[string]any{"id": 2, "owner": map[string]any{"id": 1}}))
 	reg.Register(onTenant(`repos/o/r/git/ref/tags/z-1$`), httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/z-1", "abc")))
+	reg.Register(onTenant(`repos/o/r/git/ref/heads/z-1$`), httpmock.StatusResponse(http.StatusNotFound))
 	r, err := New("tenant.ghe.com", pinpool.New(2, nil), WithTransport(reg))
 	require.NoError(t, err)
 	ok, err := r.RefNamesCommit(context.Background(), "o", "r", "z-1", "abc")
 	require.NoError(t, err)
 	assert.True(t, ok)
+}
+
+// TestDiscoverContaining_SkipsAmbiguousTag: a tag with a same-named branch at
+// another commit is rejected by the Actions backend, so it is never recorded
+// and never named as the ref a commit runs at.
+func TestDiscoverContaining_SkipsAmbiguousTag(t *testing.T) {
+	reg := &httpmock.Registry{}
+	reg.RegisterReusable(httpmock.REST("GET", `repos/o/r$`),
+		httpmock.JSONResponse(map[string]any{"default_branch": "main"}))
+	reg.Register(httpmock.REST("GET", `repos/o/r/tags`),
+		httpmock.JSONResponse(httpmock.TagListResponse("v4", "abc", "v4.4.0", "abc")))
+	reg.RegisterReusable(httpmock.REST("GET", `^/repos/o/r/git/ref/tags/v4\.4\.0$`),
+		httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v4.4.0", "abc")))
+	reg.RegisterReusable(httpmock.REST("GET", `^/repos/o/r/git/ref/heads/v4\.4\.0$`),
+		httpmock.JSONResponse(httpmock.GitRefResponse("refs/heads/v4.4.0", "def")))
+	reg.Register(httpmock.REST("GET", `^/repos/o/r/git/ref/tags/v4$`),
+		httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v4", "abc")))
+	reg.Register(httpmock.REST("GET", `^/repos/o/r/git/ref/heads/v4$`), httpmock.StatusResponse(http.StatusNotFound))
+
+	r, err := New("github.com", pinpool.New(2, nil), WithTransport(reg))
+	require.NoError(t, err)
+
+	tag, branch, err := r.DiscoverContaining(context.Background(), "o", "r", "abc", "v4.4.0")
+	require.NoError(t, err)
+	assert.Equal(t, "v4", tag, "the ambiguous hint tag is skipped")
+	assert.Empty(t, branch)
+
+	ok, err := r.RefNamesCommit(context.Background(), "o", "r", "v4.4.0", "abc")
+	require.NoError(t, err)
+	assert.False(t, ok, "an ambiguous tag doesn't name its commit")
+	reg.Verify(t)
 }

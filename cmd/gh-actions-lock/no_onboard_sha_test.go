@@ -189,6 +189,7 @@ func trackedSHAStubs(reg *httpmock.Registry, uses, head string) *httpmock.Regist
 			"ref": "refs/heads/main", "object": map[string]any{"sha": head, "type": "commit"},
 		}))
 		reg.Register(httpmock.REST("GET", `repos/actions/checkout/tags`), httpmock.JSONResponse(httpmock.TagListResponse("v4.2.2", head)))
+		reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/heads/v4\.2\.2$`), httpmock.StatusResponse(http.StatusNotFound))
 		reg.Register(httpmock.REST("GET", `repos/actions/checkout/releases`), httpmock.JSONResponse([]map[string]any{}))
 		reg.Register(httpmock.REST("GET", `repos/actions/checkout/branches`), httpmock.JSONResponse(httpmock.BranchListResponse("main", head)))
 		reg.Register(httpmock.REST("GET", `repos/actions/checkout/compare/`), httpmock.JSONResponse(compare))

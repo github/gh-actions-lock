@@ -264,6 +264,8 @@ func findingLabel(f checks.Finding) string {
 		return "Tag now points past locked commit"
 	case f.RefRefused && f.Category == checks.UnreachablePin:
 		return "Ref name refused"
+	case f.RefAmbiguous && f.Category == checks.UnreachablePin:
+		return "Ref is both a tag and a branch"
 	case (f.RefMissing || f.RefGone) && f.Category == checks.UnreachablePin && f.FreshRef:
 		return "Not a tag or branch"
 	case (f.RefMissing || f.RefGone) && f.Category == checks.UnreachablePin:

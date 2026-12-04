@@ -232,7 +232,7 @@ func checkParity(ctx context.Context, r *resolve.Resolver, parsed []checks.Parse
 	}()
 	for i := range states {
 		st, pc := &states[i], pins[i]
-		if pc.Head == "" || st.Err != nil || !st.CommitFound || st.HeadOID == "" || strings.EqualFold(st.HeadOID, pc.SHA) {
+		if pc.Head == "" || st.Err != nil || !st.CommitFound || st.HeadOID == "" || st.HeadAmbiguous || strings.EqualFold(st.HeadOID, pc.SHA) {
 			continue
 		}
 		ancestry, detail, cause := r.CheckAncestryCause(ctx, pc.Owner, pc.Repo, pc.SHA, st.HeadOID)
@@ -728,6 +728,18 @@ func parityFinding(pw checks.ParsedWorkflow, ref parserlock.ActionRef, lp lockfi
 		f.Remediation = "do not trust it: the locked repository was deleted and its name taken over, possibly by an attacker. Point `uses:` at a repository you have verified"
 		if f.ParentNWO != "" {
 			f.Remediation = fmt.Sprintf("do not trust it: the locked repository was deleted and its name taken over, possibly by an attacker. Stop using %s or upgrade it to a version that doesn't use %s", f.ParentNWO, nwo)
+		}
+	case pc.Head != "" && st.HeadAmbiguous:
+		f.Category = checks.UnreachablePin
+		f.Detail = fmt.Sprintf("ref %s of %s names both a tag and a branch at different commits; the Actions backend will reject this pin as ambiguous%s", pc.Head, nwo, via)
+		f.RefAmbiguous = true
+		f.Remediation = checks.UnreachableRemediation(f.ParentNWO, nwo)
+		if !parserlock.IsFullSha(lp.Pin.Ref) {
+			f.Remediation = "point `uses:` at a tag or branch whose name isn't shared, or at a full commit SHA, then run `gh actions-lock`"
+			f.RefMissing = true
+			if f.ParentNWO != "" {
+				f.Remediation = fmt.Sprintf("upgrade %s to a version that doesn't use %s@%s", f.ParentNWO, nwo, pc.Head)
+			}
 		}
 	case !st.CommitFound:
 		f.Category = checks.UnreachablePin

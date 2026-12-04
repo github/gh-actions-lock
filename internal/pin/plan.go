@@ -500,7 +500,7 @@ func narrowDirectDeps(ctx context.Context, opts PlanOptions, deps []dep.Dependen
 		}
 
 		patchTag, err := opts.Tagger.BestPatchTagForSHA(ctx, owner, repo, dep.SHA, dep.Ref)
-		if err != nil || patchTag == "" {
+		if err != nil || patchTag == "" || !narrowedRefNamesCommit(ctx, opts, owner, repo, patchTag, dep.SHA) {
 			continue
 		}
 		oldUses := dep.NWO + "@" + dep.Ref
@@ -514,6 +514,18 @@ func narrowDirectDeps(ctx context.Context, opts PlanOptions, deps []dep.Dependen
 		dep.Ref = patchTag
 		preservedDeps[i] = true
 	}
+}
+
+// narrowedRefNamesCommit reports whether a narrowing target still names sha
+// as the backend resolves it. A tag that shares its name with a branch at
+// another commit is rejected as ambiguous (#326), so narrowing keeps the
+// original ref instead.
+func narrowedRefNamesCommit(ctx context.Context, opts PlanOptions, owner, repo, ref, sha string) bool {
+	if opts.Resolver == nil {
+		return true
+	}
+	ok, err := opts.Resolver.RefNamesCommit(ctx, owner, repo, ref, sha)
+	return err == nil && ok
 }
 
 // mergeMakesCycle reports whether merging dep keys a and b into one entry
@@ -842,7 +854,7 @@ func narrowVerifiedEntries(ctx context.Context, entries []Entry, opts PlanOption
 			continue
 		}
 		patchTag, err := opts.Tagger.BestPatchTagForSHA(ctx, owner, repo, e.SHA, e.Ref)
-		if err != nil || patchTag == "" {
+		if err != nil || patchTag == "" || !narrowedRefNamesCommit(ctx, opts, owner, repo, patchTag, e.SHA) {
 			continue
 		}
 		oldRef := e.Ref

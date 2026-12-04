@@ -43,7 +43,10 @@ type PinState struct {
 	HeadOID string
 	// HeadIsTag marks a Head that resolved as a tag rather than a branch.
 	HeadIsTag bool
-	Err       error
+	// HeadAmbiguous marks a Head that names both a tag and a branch at
+	// different commits, which the Actions backend rejects as ambiguous.
+	HeadAmbiguous bool
+	Err           error
 }
 
 // GraphQL latency grows with the aliases in one query, so pins are checked in
@@ -266,6 +269,7 @@ func parsePinCheckResponse(data map[string]json.RawMessage, pins []PinCheck, gql
 			oid = repo.Head.OID
 		}
 		states[i].HeadOID = oid
+		states[i].HeadAmbiguous = repo.Tag != nil && repo.Head != nil && !strings.EqualFold(repo.Tag.OID, repo.Head.OID)
 	}
 	return states
 }
@@ -323,7 +327,7 @@ func (c *Client) checkPinREST(ctx context.Context, p PinCheck) PinState {
 		if err != nil {
 			return PinState{Err: err}
 		}
-		s.HeadOID, s.HeadIsTag = t.Commit, t.Kind == TagRef
+		s.HeadOID, s.HeadIsTag, s.HeadAmbiguous = t.Commit, t.Kind == TagRef, t.Ambiguous
 		if strings.EqualFold(s.HeadOID, p.SHA) {
 			s.CommitFound = true
 			return s

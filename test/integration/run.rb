@@ -536,15 +536,28 @@ def checkout_repo_rest(srv)
      })]
   end
 
+  tags = [
+    { name: "v4", commit: { sha: CHECKOUT_SHA } },
+    { name: "v4.2.2", commit: { sha: CHECKOUT_SHA } },
+    { name: "v4.2.1", commit: { sha: "1111111111111111111111111111111111111111" } },
+    { name: "v3", commit: { sha: "2222222222222222222222222222222222222222" } }
+  ]
+
   # GET .../tags — tag list for narrowing/reverse lookup
   srv.on(:GET, %r{/repos/actions/checkout/tags}) do |_req|
-    [200, { "Content-Type" => "application/json" },
-     JSON.generate([
-       { name: "v4", commit: { sha: CHECKOUT_SHA } },
-       { name: "v4.2.2", commit: { sha: CHECKOUT_SHA } },
-       { name: "v4.2.1", commit: { sha: "1111111111111111111111111111111111111111" } },
-       { name: "v3", commit: { sha: "2222222222222222222222222222222222222222" } }
-     ])]
+    [200, { "Content-Type" => "application/json" }, JSON.generate(tags)]
+  end
+
+  # GET .../git/ref/tags/<name> — exact tag lookup, consistent with the list
+  srv.on(:GET, %r{/repos/actions/checkout/git/ref/tags/}) do |req|
+    name = req.path.split("/git/ref/tags/", 2).last
+    tag = tags.find { |t| t[:name] == name }
+    if tag
+      [200, { "Content-Type" => "application/json" },
+       JSON.generate({ ref: "refs/tags/#{name}", object: { sha: tag[:commit][:sha], type: "commit" } })]
+    else
+      [404, { "Content-Type" => "application/json" }, '{"message":"Not Found"}']
+    end
   end
 
   # GET .../git/ref/heads/main — branch head SHA
@@ -571,16 +584,19 @@ def checkout_repo_rest(srv)
 end
 
 # Answer the runner-parity query: the repo resolves under its own name and
-# every requested commit/tag exists at the locked SHA.
+# every requested ref exists at the locked SHA, as a branch when it is main
+# and as a tag otherwise (never both, as in the real repository).
 def checkout_parity(body)
   vars = body["variables"] || {}
   data = {}
   vars.each_key do |k|
     next unless (m = k.match(/\Aoid(\d+)\z/))
     i = m[1]
+    branch = vars["headRef#{i}"] == "refs/heads/main"
     data["a#{i}"] = { nameWithOwner: "actions/checkout", databaseId: 197_814_629,
-                      commit: { oid: vars[k] }, tag: { oid: vars[k] }, head: { oid: vars[k] },
-                      tagRef: {}, headRef: {} }
+                      commit: { oid: vars[k] },
+                      tag: branch ? nil : { oid: vars[k] }, tagRef: branch ? nil : {},
+                      head: branch ? { oid: vars[k] } : nil, headRef: branch ? {} : nil }
   end
   [200, { "Content-Type" => "application/json" }, JSON.generate({ data: data })]
 end

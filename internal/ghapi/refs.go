@@ -56,26 +56,43 @@ type RefTarget struct {
 	// Commit is the commit the ref peels to; empty when it doesn't peel
 	// to one.
 	Commit string
+	// Ambiguous marks a tag with a same-named branch at a different
+	// commit. The backend can't tell which one the name means, so it
+	// rejects it.
+	Ambiguous bool
 }
 
 // LookupRefName looks name up the way the Actions backend resolver looks up
-// a lock entry ref: refs/tags/<name>, then refs/heads/<name>, by exact name.
+// a lock entry ref: refs/tags/<name> and refs/heads/<name>, by exact name.
 // A name the backend doesn't accept is never looked up.
 func (c *Client) LookupRefName(ctx context.Context, owner, repo, name string) (RefTarget, error) {
 	c, err := c.ForRepo(ctx, owner, repo)
 	if err != nil {
 		return RefTarget{}, err
 	}
-	for i, qualified := range refNames(name) {
-		commit, exists, err := c.exactRef(ctx, owner, repo, qualified)
-		if err != nil {
-			return RefTarget{}, err
-		}
-		// An existing tag wins even if it doesn't peel to a commit: the
-		// backend never falls through to a same-named branch.
-		if exists {
-			return RefTarget{Kind: []RefKind{TagRef, BranchRef}[i], Commit: commit}, nil
-		}
+	names := refNames(name)
+	if names == nil {
+		return RefTarget{}, nil
+	}
+	tagCommit, tagExists, err := c.exactRef(ctx, owner, repo, names[0])
+	if err != nil {
+		return RefTarget{}, err
+	}
+	// An existing tag wins even if it doesn't peel to a commit: the
+	// backend never falls through to a same-named branch.
+	if tagExists && tagCommit == "" {
+		return RefTarget{Kind: TagRef}, nil
+	}
+	branchCommit, branchExists, err := c.exactRef(ctx, owner, repo, names[1])
+	if err != nil {
+		return RefTarget{}, err
+	}
+	switch {
+	case tagExists:
+		ambiguous := branchCommit != "" && !strings.EqualFold(tagCommit, branchCommit)
+		return RefTarget{Kind: TagRef, Commit: tagCommit, Ambiguous: ambiguous}, nil
+	case branchExists:
+		return RefTarget{Kind: BranchRef, Commit: branchCommit}, nil
 	}
 	return RefTarget{}, nil
 }

@@ -101,6 +101,7 @@ func TestCheck_BareSHAUsesExactMajorTagAndVerifiesLocally(t *testing.T) {
 	reg := &httpmock.Registry{}
 
 	httpmock.NoTagsNamed(reg, "dawidd6", "action-download-artifact")
+	reg.Register(httpmock.REST("GET", `^/repos/dawidd6/action-download-artifact/git/ref/heads/v21$`), httpmock.StatusResponse(http.StatusNotFound))
 	reg.Register(
 		httpmock.GraphQLForRepo("dawidd6", "action-download-artifact"),
 		httpmock.JSONResponse(map[string]any{
@@ -1761,6 +1762,7 @@ func TestRemoteCompositeUppercaseSHAChildLocksLowercase(t *testing.T) {
 	reg.Register(httpmock.REST("GET", `repos/octo/composite$`),
 		httpmock.JSONResponse(map[string]any{"full_name": "octo/composite", "default_branch": "main", "id": 2, "owner": map[string]any{"id": 2}}))
 	httpmock.NoTagsNamed(reg, "actions", "checkout")
+	reg.Register(httpmock.REST("GET", `^/repos/actions/checkout/git/ref/heads/v4\.2\.0$`), httpmock.StatusResponse(http.StatusNotFound))
 	isolateRunLogs(t)
 	path := writeTempWorkflow(t, `
 name: ci
@@ -1798,6 +1800,7 @@ func TestSHAUseSharedWithRemoteCompositeConverges(t *testing.T) {
 	reg.RegisterReusable(httpmock.REST("GET", `repos/actions/checkout/tags`), httpmock.JSONResponse(httpmock.TagListResponse("v4.2.0", child)))
 	reg.RegisterReusable(httpmock.REST("GET", `repos/actions/checkout/git/ref/tags/v4\.2\.0$`),
 		httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/v4.2.0", child)))
+	reg.RegisterReusable(httpmock.REST("GET", `repos/actions/checkout/git/ref/heads/v4\.2\.0$`), httpmock.StatusResponse(http.StatusNotFound))
 	reg.RegisterReusable(httpmock.REST("GET", `repos/actions/checkout/git/ref/heads/main`),
 		httpmock.JSONResponse(map[string]any{"ref": "refs/heads/main", "object": map[string]any{"sha": child, "type": "commit"}}))
 	reg.RegisterReusable(httpmock.REST("GET", `repos/actions/checkout/branches`), httpmock.JSONResponse(httpmock.BranchListResponse("main", child)))
@@ -1873,6 +1876,7 @@ func TestCheck_ReusableWorkflowCallKeepsSHAFromSameRepositoryStep(t *testing.T) 
 
 	reg := &httpmock.Registry{}
 	httpmock.NoTagsNamed(reg, "dawidd6", "action-download-artifact")
+	reg.Register(httpmock.REST("GET", `^/repos/dawidd6/action-download-artifact/git/ref/heads/v21$`), httpmock.StatusResponse(http.StatusNotFound))
 	reg.Register(
 		httpmock.GraphQLForRepo("dawidd6", "action-download-artifact"),
 		httpmock.JSONResponse(map[string]any{

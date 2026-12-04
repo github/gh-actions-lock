@@ -2,6 +2,7 @@ package pin
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -67,10 +68,13 @@ func TestPlanNormalizationPrunesStaleTargetsInOneRun(t *testing.T) {
 
 			reg := &httpmock.Registry{}
 			// A recorded tag is lock data, not proof (#174): repair looks it
-			// up by exact name.
-			if tt.recorded && tt.tag != "" {
+			// up by exact name. A fresh tag is looked up the same way before
+			// reverse lookup picks it.
+			if tt.tag != "" {
 				reg.RegisterReusable(httpmock.REST("GET", `repos/owner/action/git/ref/tags/`+regexp.QuoteMeta(tt.tag)+`$`),
 					httpmock.JSONResponse(httpmock.GitRefResponse("refs/tags/"+tt.tag, headSHA)))
+				reg.RegisterReusable(httpmock.REST("GET", `repos/owner/action/git/ref/heads/`+regexp.QuoteMeta(tt.tag)+`$`),
+					httpmock.StatusResponse(http.StatusNotFound))
 			}
 			httpmock.NoTagsNamed(reg, "owner", "action")
 			defer reg.Verify(t)
