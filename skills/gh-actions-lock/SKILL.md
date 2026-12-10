@@ -136,7 +136,7 @@ category name alone.
 | `repo-unavailable` | deleted, or the token can't read it; check access |
 | `ancestry-unknown`, `reachability-unknown` | retryable; rerun later |
 | `local-action` | see local actions above |
-| `container-image`, `version-ref`, `fresh-tag` | non-blocking; mention to the user |
+| `container-image`, `version-ref`, `fresh-tag` | non-blocking by default; mention to the user |
 
 ## CI
 
