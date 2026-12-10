@@ -128,7 +128,7 @@ The extension can't tell these apart, so it fails closed. **Don't accept the new
 
    `--accept-moved` tells the extension that you've reviewed the upstream history and trust the new commit. Don't use it in automation.
 
-`--accept-moved` applies only to dependencies that your workflow's own `uses:` lines reference, including direct full-length commit SHA pins. If the pin is inside a composite action, the message names that action. Upgrade the composite action, replace it with a version whose pin can be verified, or stop using it.
+If an unreachable full-length commit SHA pin is held by a composite action, the message names that action. Upgrade the composite action, replace it with a version whose pin can be verified, or stop using it.
 
 If the extension suggests a pin, it's the newest release on a branch of the action's repository. If the locked commit isn't on any branch, ask the action's maintainer to tag releases from a branch. See [Using tags for release management](https://docs.github.com/actions/how-tos/create-and-publish-actions/manage-custom-actions#using-tags-for-release-management).
 
