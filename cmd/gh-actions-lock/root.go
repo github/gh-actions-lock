@@ -197,8 +197,8 @@ For setup and troubleshooting:
 REF NARROWING
 
 When a new workflow is first pinned and uses a partial version ref
-like actions/checkout@v4, the lockfile narrows it to the highest
-matching full semver tag (e.g. v4.2.1). Full semver tags are
+like actions/checkout@v4, the lockfile can narrow it to the highest
+matching full semver tag at the same commit (e.g. v4.2.1). Full semver tags are
 effectively immutable — unlike major/minor splats, they almost never
 move once published, so the pinned SHA stays valid longer between
 lockfile refreshes.
