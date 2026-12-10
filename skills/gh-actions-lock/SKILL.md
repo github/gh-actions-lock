@@ -19,7 +19,7 @@ transitive action a repository's workflows use to a verified commit, recorded in
 
 ## Setup
 
-Requires an authenticated GitHub CLI. github.com and GitHub Enterprise Cloud with data residency
+Requires GitHub CLI; online modes need authentication. github.com and GitHub Enterprise Cloud with data residency
 (`*.ghe.com`) are supported; GitHub Enterprise Server is not.
 
 ```bash
@@ -59,10 +59,10 @@ git add .github/workflows/
 
 - Rerun after adding a workflow or changing any `uses:`. Locked pins are sticky: a plain run only
   resolves refs the lockfile doesn't record yet.
-- Partial versions (`v4`) are narrowed to the highest matching full tag (`v4.2.1`) when first
-  pinned. `--no-narrow` keeps them as written.
-- Writes are all or nothing. If any error remains that the run can't fix, it changes nothing,
-  not even for workflows that are otherwise fine.
+- Partial versions (`v4`) can narrow to the highest matching full tag (`v4.2.1`) at the same
+  commit when first pinned. `--no-narrow` keeps them as written.
+- Unfixable findings prevent planned workflow and lockfile writes, even for otherwise valid
+  workflows. Filesystem write failures can leave partial edits.
 - Commit `actions.lock` together with any workflow edits the run made.
 
 **Local `./…` actions.** The CLI never follows, locks or rewrites a workspace path. When a local
@@ -89,7 +89,8 @@ composite's dependencies from its manifest. It leaves `unreachable-pin` as an er
 commit is no longer in the ref's history, which is either an upstream force-push or an edited
 lockfile, and the CLI can't tell which.
 
-`--accept-moved` accepts those pins at their current commit. **It is a human decision.** Only
+`--accept-moved` can re-pin unreachable mutable refs and repair workflow-held full-SHA entries;
+full-SHA pins also held by a composite stay blocking. **It is a human decision.** Only
 run it after the user has checked why the commit moved, and never in CI, scheduled jobs, or other
 automation, where it would silently accept a tampered pin.
 
@@ -107,14 +108,16 @@ gh actions-lock --verify --json 2>/dev/null
 
 JSON goes to stdout and progress to stderr; parse only stdout. `--json` alone selects
 `valid,findings,workflows`. Pass a list to choose from `valid`, `findings`, `workflows`,
-`dependencies`, and `pins`. Each finding has:
+`dependencies`, and `pins`. Finding fields (all but `workflow`, `category`, `severity`, and
+`detail` are optional):
 
 ```
 workflow, category, severity ("error" | "warning" | "info"), confidence,
 dependency, required_by, detail, remediation, doc_url, retryable
 ```
 
-A run is invalid exactly when some finding has severity `error`; warnings and info never block.
+`valid` is false exactly when a finding has severity `error`; `--fail-on-warning` also makes
+warning-only read-only runs exit 1.
 `retryable: true` means GitHub was unreachable or rate-limited: rerun later rather than editing
 anything.
 
@@ -133,7 +136,7 @@ category name alone.
 | `repo-unavailable` | deleted, or the token can't read it; check access |
 | `ancestry-unknown`, `reachability-unknown` | retryable; rerun later |
 | `local-action` | see local actions above |
-| `container-image`, `version-ref`, `fresh-tag` | non-blocking; mention to the user |
+| `container-image`, `version-ref`, `fresh-tag` | non-blocking by default; mention to the user |
 
 ## CI
 
@@ -147,9 +150,11 @@ on pull requests and pushes to `main`, then run `gh actions-lock` once so the ne
 - uses: github/gh-actions-lock@verify/vX.Y.Z  # latest verify/v* tag
 ```
 
-It runs `gh actions-lock --verify`. The job's `GITHUB_TOKEN` reads public actions and the repository
-itself; actions from other private or internal repositories need a GitHub App installation token
-that can read them, passed as the action's `token` input.
+It runs `gh actions-lock --verify`. On github.com, the job's `GITHUB_TOKEN` reads public actions
+and the repository itself. Actions from other private or internal repositories need a GitHub
+App installation token that can read them, passed as the action's `token` input.
+On GHE.com, public github.com reads use `GH_ACTIONS_LOCK_GITHUB_COM_TOKEN`, a github.com login,
+or anonymous access.
 
 ## Limits
 
@@ -161,8 +166,9 @@ that can read them, passed as the action's `token` input.
 
 ## Learn more
 
-`gh actions-lock --help` is authoritative for flags. Failed runs print the path of a saved run
-log; attach it to bug reports. Start from these, plus each finding's `doc_url`:
+`gh actions-lock --help` is authoritative for flags. Failed online runs using terminal output
+print the run-log path when saving succeeds; attach that log to bug reports. Start from these,
+plus each finding's `doc_url`:
 
 - [Workflow dependency lockfiles](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles)
 - [Lock workflow dependencies](https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies)

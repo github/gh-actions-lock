@@ -128,7 +128,7 @@ The extension can't tell these apart, so it fails closed. **Don't accept the new
 
    `--accept-moved` tells the extension that you've reviewed the upstream history and trust the new commit. Don't use it in automation.
 
-`--accept-moved` applies only to dependencies that your workflow's own `uses:` lines reference, including direct full-length commit SHA pins. If the pin is inside a composite action, the message names that action. Upgrade the composite action, replace it with a version whose pin can be verified, or stop using it.
+If an unreachable full-length commit SHA pin is held by a composite action, the message names that action. Upgrade the composite action, replace it with a version whose pin can be verified, or stop using it.
 
 If the extension suggests a pin, it's the newest release on a branch of the action's repository. If the locked commit isn't on any branch, ask the action's maintainer to tag releases from a branch. See [Using tags for release management](https://docs.github.com/actions/how-tos/create-and-publish-actions/manage-custom-actions#using-tags-for-release-management).
 
@@ -318,7 +318,7 @@ Your Dependabot cooldown settings include options that the extension doesn't use
 
 **Headline:** N actions pinned without a full semver tag
 
-A workflow uses a partial version, such as `v4` or `v3.1`. A full version tag, such as `v4.2.1`, names one commit. Consider changing the `uses:` line to a full version tag. When you first lock a workflow, the extension narrows partial versions to full version tags; to keep partial versions, pass `--no-narrow`. A path-prefixed version, such as `verify/v0`, only narrows to a tag with the same prefix, such as `verify/v0.5.1`. Partial versions inside your repository's `$/` actions are locked as written, because the extension never edits action files.
+A workflow uses a partial version, such as `v4` or `v3.1`. A full version tag, such as `v4.2.1`, names one commit. Consider changing the `uses:` line to a full version tag. When you first lock a workflow, partial versions can narrow to matching full version tags at the same commit; to keep partial versions, pass `--no-narrow`. A path-prefixed version, such as `verify/v0`, only narrows to a tag with the same prefix, such as `verify/v0.5.1`. Partial versions inside your repository's `$/` actions are locked as written, because the extension never edits action files.
 
 ### `stale-workflow`
 
@@ -377,4 +377,4 @@ To fix a problem, restore the lockfile from version control instead, and let the
 
 ## Getting help
 
-See [SUPPORT.md](../SUPPORT.md). When you report a bug, attach the run log that a failed run prints the path to.
+See [SUPPORT.md](../SUPPORT.md). When a failed online run prints a run-log path, attach that log to your bug report.

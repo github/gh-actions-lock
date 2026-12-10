@@ -4,7 +4,7 @@ A [GitHub CLI](https://cli.github.com/) extension that pins every direct and tra
 
 ## Install
 
-Requires an authenticated `gh`. github.com and GitHub Enterprise Cloud with data residency (`*.ghe.com`) are supported; GitHub Enterprise Server is not.
+Requires `gh`; online modes need authentication. github.com and GitHub Enterprise Cloud with data residency (`*.ghe.com`) are supported; GitHub Enterprise Server is not.
 
 ```bash
 gh extension install github/gh-actions-lock
@@ -107,7 +107,7 @@ Other flags:
 
 - `<workflow-path>...` scopes a run to specific workflows. Only a full-directory run prunes entries for deleted workflows. An action file (`action.yml` or `action.yaml`) isn't accepted: composite actions can't carry their own lockfile yet, so lock the workflows that call it.
 - `--json [fields]` prints machine-readable output to stdout.
-- `--accept-moved` accepts pins whose locked commit is no longer upstream. Check why it moved first; never use it in automation.
+- `--accept-moved` can re-pin unreachable mutable refs and repair workflow-held full-SHA entries; full-SHA pins also held by a composite stay blocking. Check why it moved first; never use it in automation.
 - `--no-narrow` keeps partial versions (`v4`) as written instead of narrowing to a full tag.
 - `--fail-on-warning` makes `--verify`, `--verify-local` and `--no-fix` exit `1` when any warning is reported.
 

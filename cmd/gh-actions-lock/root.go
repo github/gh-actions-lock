@@ -197,8 +197,8 @@ For setup and troubleshooting:
 REF NARROWING
 
 When a new workflow is first pinned and uses a partial version ref
-like actions/checkout@v4, the lockfile narrows it to the highest
-matching full semver tag (e.g. v4.2.1). Full semver tags are
+like actions/checkout@v4, the lockfile can narrow it to the highest
+matching full semver tag at the same commit (e.g. v4.2.1). Full semver tags are
 effectively immutable — unlike major/minor splats, they almost never
 move once published, so the pinned SHA stays valid longer between
 lockfile refreshes.
@@ -230,10 +230,11 @@ never sent to the tenant, or used when github.com is the selected host.
 
 RUN LOGS
 
-Every run except --verify-local saves its full --json output, plus the
-repository and whether the run succeeded (with its error, if any), to
+Every run except --verify-local tries to save its full --json output, plus
+the repository and whether the run succeeded (with its error, if any), to
 <user cache dir>/gh-actions-lock/logs/ (on macOS,
-~/Library/Caches/gh-actions-lock/logs). Failed runs print the path.
+~/Library/Caches/gh-actions-lock/logs). Failed runs using terminal output
+print the path when saving succeeds.
 Logs are kept for 14 days, up to 50. Attach the log to bug reports.
 `),
 		Example: heredoc.Doc(`
