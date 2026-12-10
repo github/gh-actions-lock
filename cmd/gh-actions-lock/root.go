@@ -233,7 +233,8 @@ RUN LOGS
 Every run except --verify-local tries to save its full --json output, plus
 the repository and whether the run succeeded (with its error, if any), to
 <user cache dir>/gh-actions-lock/logs/ (on macOS,
-~/Library/Caches/gh-actions-lock/logs). Failed runs print the path.
+~/Library/Caches/gh-actions-lock/logs). Failed runs using terminal output
+print the path when saving succeeds.
 Logs are kept for 14 days, up to 50. Attach the log to bug reports.
 `),
 		Example: heredoc.Doc(`
