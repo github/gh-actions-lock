@@ -116,7 +116,8 @@ workflow, category, severity ("error" | "warning" | "info"), confidence,
 dependency, required_by, detail, remediation, doc_url, retryable
 ```
 
-A run is invalid exactly when some finding has severity `error`; warnings and info never block.
+`valid` is false exactly when a finding has severity `error`; `--fail-on-warning` also makes
+warning-only read-only runs exit 1.
 `retryable: true` means GitHub was unreachable or rate-limited: rerun later rather than editing
 anything.
 
