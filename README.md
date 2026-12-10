@@ -4,7 +4,7 @@ A [GitHub CLI](https://cli.github.com/) extension that pins every direct and tra
 
 ## Install
 
-Requires an authenticated `gh`. github.com and GitHub Enterprise Cloud with data residency (`*.ghe.com`) are supported; GitHub Enterprise Server is not.
+Requires `gh`; online modes need authentication. github.com and GitHub Enterprise Cloud with data residency (`*.ghe.com`) are supported; GitHub Enterprise Server is not.
 
 ```bash
 gh extension install github/gh-actions-lock
