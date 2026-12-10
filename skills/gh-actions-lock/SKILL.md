@@ -59,8 +59,8 @@ git add .github/workflows/
 
 - Rerun after adding a workflow or changing any `uses:`. Locked pins are sticky: a plain run only
   resolves refs the lockfile doesn't record yet.
-- Partial versions (`v4`) are narrowed to the highest matching full tag (`v4.2.1`) when first
-  pinned. `--no-narrow` keeps them as written.
+- Partial versions (`v4`) can narrow to the highest matching full tag (`v4.2.1`) at the same
+  commit when first pinned. `--no-narrow` keeps them as written.
 - Writes are all or nothing. If any error remains that the run can't fix, it changes nothing,
   not even for workflows that are otherwise fine.
 - Commit `actions.lock` together with any workflow edits the run made.
