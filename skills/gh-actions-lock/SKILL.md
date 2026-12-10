@@ -89,7 +89,8 @@ composite's dependencies from its manifest. It leaves `unreachable-pin` as an er
 commit is no longer in the ref's history, which is either an upstream force-push or an edited
 lockfile, and the CLI can't tell which.
 
-`--accept-moved` accepts those pins at their current commit. **It is a human decision.** Only
+`--accept-moved` can re-pin unreachable mutable refs and repair workflow-held full-SHA entries;
+full-SHA pins also held by a composite stay blocking. **It is a human decision.** Only
 run it after the user has checked why the commit moved, and never in CI, scheduled jobs, or other
 automation, where it would silently accept a tampered pin.
 
