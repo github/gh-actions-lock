@@ -805,7 +805,11 @@ func narrowVerifiedEntries(ctx context.Context, entries []Entry, opts PlanOption
 			// backend resolves it (tag first), to exactly this commit now.
 			// A moved tag or a containing branch would name another commit.
 			newRef := cmp.Or(e.Tag, e.OnBranch)
-			if newRef == "" || opts.Resolver == nil || hasConflictingLockTarget(opts, e.NWO, newRef, e.SHA) {
+			// uses: reserves @ as the ref separator even when the lock can record it.
+			if newRef == "" || strings.Contains(newRef, "@") {
+				continue
+			}
+			if opts.Resolver == nil || hasConflictingLockTarget(opts, e.NWO, newRef, e.SHA) {
 				continue
 			}
 			owner, repo := splitNWO(e.NWO)

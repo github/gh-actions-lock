@@ -819,23 +819,26 @@ func TestPlanNormalizationRespectsLockedTarget(t *testing.T) {
 	}
 }
 
-// TestNarrowVerifiedEntries_SHARepairRequiresTagAtCommit is #174: the
-// recorded tag of a full-SHA entry is lock data, not proof. Rewriting
-// `uses:` to a tag that doesn't point at the locked commit would launder a
-// fork commit under a benign-looking tag.
-func TestNarrowVerifiedEntries_SHARepairRequiresTagAtCommit(t *testing.T) {
+// TestNarrowVerifiedEntries_SHARepairUsesValidTagAtCommit covers the fast-path
+// requirements that the recorded tag names the locked commit (#174) and can
+// appear in uses: (#341).
+func TestNarrowVerifiedEntries_SHARepairUsesValidTagAtCommit(t *testing.T) {
 	const (
-		sha   = "373d742f768e37e4e68d84ada06be93fb2ce64d8"
-		other = "d23441a49e5d9e4ba0dd8e0f0b5b86ff8ad2e2d5"
+		sha    = "373d742f768e37e4e68d84ada06be93fb2ce64d8"
+		other  = "d23441a49e5d9e4ba0dd8e0f0b5b86ff8ad2e2d5"
+		scoped = "@scope/action@1.2.3"
+		nwo    = "actions/checkout"
 	)
 	tests := []struct {
-		name    string
-		tags    []string
-		wantRef string
+		name        string
+		recordedTag string
+		tags        []string
+		wantRef     string
 	}{
-		{"tag at another commit", []string{"v6.1.0", other}, sha},
-		{"tag missing upstream", []string{"v4.2.2", other}, sha},
-		{"tag at the locked commit", []string{"v6.1.0", sha}, "v6.1.0"},
+		{"tag at another commit", "v6.1.0", []string{"v6.1.0", other}, sha},
+		{"tag missing upstream", "v6.1.0", []string{"v4.2.2", other}, sha},
+		{"tag at the locked commit", "v6.1.0", []string{"v6.1.0", sha}, "v6.1.0"},
+		{"scoped tag at the locked commit", scoped, []string{scoped, sha}, sha},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -845,7 +848,7 @@ func TestNarrowVerifiedEntries_SHARepairRequiresTagAtCommit(t *testing.T) {
 			report := checks.WorkflowReport{
 				Path: ".github/workflows/ci.yml",
 				Inventory: []checks.InventoryEntry{{
-					Dep:    dep.Dependency{NWO: "actions/checkout", Ref: sha, SHA: sha, Tag: "v6.1.0"},
+					Dep:    dep.Dependency{NWO: nwo, Ref: sha, SHA: sha, Tag: tt.recordedTag},
 					File:   ".github/workflows/ci.yml",
 					Direct: true,
 				}},
@@ -858,10 +861,15 @@ func TestNarrowVerifiedEntries_SHARepairRequiresTagAtCommit(t *testing.T) {
 
 			require.Len(t, result.entries, 1)
 			assert.Equal(t, tt.wantRef, result.entries[0].Ref)
+			assert.Equal(t, sha, result.entries[0].SHA)
+			assert.Equal(t, tt.recordedTag, result.entries[0].Tag)
 			require.Len(t, result.wplans, 1)
 			if tt.wantRef == sha {
-				assert.Empty(t, result.wplans[0].Rewrites, "no rewrite to a tag that doesn't point at the commit")
+				assert.Empty(t, result.wplans[0].Rewrites)
 				assert.Empty(t, result.entries[0].AutoFixedRef)
+			} else {
+				assert.Equal(t, map[string]string{nwo + "@" + sha: nwo + "@" + tt.wantRef}, result.wplans[0].Rewrites)
+				assert.Equal(t, sha, result.entries[0].AutoFixedRef)
 			}
 		})
 	}
